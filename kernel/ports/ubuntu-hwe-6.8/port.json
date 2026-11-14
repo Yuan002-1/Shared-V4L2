@@ -1,0 +1,9 @@
+{
+  "native_source_commit": "845fdff44bda297ae0f6bfd6c668eec2b111a49a",
+  "native_source_package": "linux-hwe-6.8",
+  "native_source_version": "6.8.0-107.107~22.04.1",
+  "build_target": "6.8.0-138-generic",
+  "architecture": "x86_64",
+  "upstream_project": "https://git.launchpad.net/ubuntu/+source/linux-hwe-6.8",
+  "note": "Native media source subset with the Shared V4L2 integration hooks."
+}

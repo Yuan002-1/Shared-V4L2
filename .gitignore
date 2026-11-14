@@ -1,0 +1,12 @@
+/build/
+__pycache__/
+*.py[cod]
+*.o
+*.ko
+*.cmd
+*.mod
+*.mod.c
+Module.symvers
+modules.order
+*.log
+.DS_Store

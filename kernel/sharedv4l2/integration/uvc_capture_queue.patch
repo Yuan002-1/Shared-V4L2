@@ -1,0 +1,21 @@
+--- a/drivers/media/usb/uvc/uvc_driver.c
++++ b/drivers/media/usb/uvc/uvc_driver.c
+@@ -22,6 +22,7 @@
+ #include <asm/unaligned.h>
+ 
+ #include <media/v4l2-common.h>
++#include <media/v4l2-shared-adapter.h>
+ #include <media/v4l2-ioctl.h>
+ 
+ #include "uvcvideo.h"
+@@ -2078,6 +2079,10 @@
+ 		return ret;
+ 	}
+ 
++	/* Exact driver-owned queue identity; does not expose/change UVC locking. */
++	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE)
++		v4l2_shared_adapter_bind_capture_queue(vdev, &queue->queue);
++
+ 	kref_get(&dev->ref);
+ 	return 0;
+ }

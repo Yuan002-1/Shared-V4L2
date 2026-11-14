@@ -1,0 +1,77 @@
+--- a/drivers/media/usb/uvc/uvc_video.c
++++ b/drivers/media/usb/uvc/uvc_video.c
+@@ -22,6 +22,7 @@
+ 
+ #include <media/jpeg.h>
+ #include <media/v4l2-common.h>
++#include <media/v4l2-shared-adapter.h>
+ 
+ #include "uvcvideo.h"
+ 
+@@ -1270,6 +1271,41 @@
+ 	return usb_submit_urb(uvc_urb->urb, mem_flags);
+ }
+ 
++/* SharedV4L2's internal owner is validated by the source-work lease.
++ * Use the same vb2 operations as uvc_{de,}queue_buffer(), but never wait for
++ * the private queue mutex from a workqueue which STREAMOFF itself drains.
++ */
++static int uvc_shared_try_dqbuf(void *private, struct v4l2_buffer *buffer)
++{
++	struct uvc_streaming *stream = private;
++	struct uvc_video_queue *queue = &stream->queue;
++	int ret;
++
++	if (!mutex_trylock(&queue->mutex))
++		return -EBUSY;
++	ret = vb2_dqbuf(&queue->queue, buffer, true);
++	mutex_unlock(&queue->mutex);
++	return ret;
++}
++
++static int uvc_shared_try_qbuf(void *private, struct v4l2_buffer *buffer)
++{
++	struct uvc_streaming *stream = private;
++	struct uvc_video_queue *queue = &stream->queue;
++	int ret;
++
++	if (!mutex_trylock(&queue->mutex))
++		return -EBUSY;
++	ret = vb2_qbuf(&queue->queue, stream->vdev.v4l2_dev->mdev, buffer);
++	mutex_unlock(&queue->mutex);
++	return ret;
++}
++
++static const struct v4l2_shared_source_ops uvc_shared_source_ops = {
++	.try_dqbuf = uvc_shared_try_dqbuf,
++	.try_qbuf = uvc_shared_try_qbuf,
++};
++
+ /*
+  * uvc_video_decode_data_work: Asynchronous memcpy processing
+  *
+@@ -1279,9 +1315,13 @@
+ static void uvc_video_copy_data_work(struct work_struct *work)
+ {
+ 	struct uvc_urb *uvc_urb = container_of(work, struct uvc_urb, work);
++	struct uvc_streaming *stream = uvc_urb->stream;
++	bool shared_scope;
+ 	unsigned int i;
+ 	int ret;
+ 
++	shared_scope = v4l2_shared_adapter_source_work_begin(&stream->vdev,
++		&stream->queue.queue, &uvc_shared_source_ops, stream);
+ 	for (i = 0; i < uvc_urb->async_operations; i++) {
+ 		struct uvc_copy_op *op = &uvc_urb->copy_operations[i];
+ 
+@@ -1295,6 +1335,10 @@
+ 	if (ret < 0)
+ 		dev_err(&uvc_urb->stream->intf->dev,
+ 			"Failed to resubmit video URB (%d).\n", ret);
++	/* Resubmit first.  Every successful scope is closed, including errors. */
++	if (shared_scope)
++		v4l2_shared_adapter_source_work_end(&stream->vdev,
++			&stream->queue.queue);
+ }
+ 
+ static void uvc_video_decode_data(struct uvc_urb *uvc_urb,
